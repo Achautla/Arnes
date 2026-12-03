@@ -172,3 +172,15 @@ export async function like(id, on) {
   else await rest(`me_gusta?pub_id=eq.${enc(id)}&user_id=eq.${user().id}`, { method: "DELETE" });
 }
 export async function report(id, reason) { await rest("reportes", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify({ pub_id: id, user_id: user().id, reason: String(reason || "").slice(0, 500) }) }); }
+// Diagnóstico de la comunidad: confirma que cada tabla existe y responde con los permisos esperados
+export async function diagnose() {
+  const out = [];
+  for (const [t, label] of [["perfil_publico", "Perfiles públicos"], ["publicaciones", "Publicaciones"], ["me_gusta", "Me gusta"]]) {
+    try { await rest(`${t}?select=*&limit=1`, {}, true); out.push([label, true, "responde"]); }
+    catch (e) { out.push([label, false, e.message]); }
+  }
+  if (user()) {
+    try { const me = await myPublic(); out.push(["Tu perfil", !!me, me ? "@" + me.username : "todavía no lo creas (Mi perfil → Guardar)"]); } catch (e) { out.push(["Tu perfil", false, e.message]); }
+  }
+  return out;
+}

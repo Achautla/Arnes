@@ -2,6 +2,14 @@
 
 Storyboard 3D para cómic: posar personajes, colocar cámaras y luces, y obtener un semirender (volumen, sombras y valores) para dibujar a lápiz.
 
+## Fase 6 · calidad (3-dic)
+- **Saco**: el cuello del maniquí («bajo») hacía que en el cuerpo realista saliera redondo, como playera; ahora tiene escote en V con la camisa a la vista, solapas, hombros armados, cae recto desde el pecho y tiene faldones.
+- **Bastón al sentarse**: deja la mano y queda recargado junto a la rodilla con la punta en el piso; si la pose ya lo apoya (como «sentado con bastón»), se queda en la mano.
+- **Criatura desde tu dibujo**: limpia las rebabas de los renglones en la silueta; mide la cabeza donde está (lo más alto del frente, no la punta, que puede ser una garra), su grosor y si va levantada; mide el grosor de las patas de adelante y de atrás por separado. Placas de coraza de tamaño distinto según la zona, irregulares y con quilla en el lomo.
+- **Río en pendiente**: una sola cinta de agua que sigue el cauce, con rocas y espuma; la vegetación no invade el río.
+- **Exteriores**: al abrir uno, la cámara busca un ángulo sin árboles ni rocas en medio.
+- **Comunidad**: «Revisar la conexión con la galería» en Mi perfil.
+
 ## Fase 6 · bloques 2 y 3, y bugs corregidos (20-nov)
 - **Objetos propios y accesorios** (Escena → Agregar → Objetos propios): piezas simples (caja, cilindro, cono, esfera, media esfera, cápsula, aro, cuña, tubo, pirámide) con tamaño, posición, giro, color, textura y espejo. 12 de partida (espada, lanza, escudo, pistola, bastón de mago, linterna, barril, maceta, banca, poste, machete, libro). Se guardan en «Mis objetos», viajan con la cuenta y **se sostienen con la mano**: siguen a la muñeca en cualquier pose.
 - **Plantas como objetos**: ceiba, roble, pino, palmera, platanera, sauce, mangle con raíces en zancos, árbol seco, arbusto, helecho, flores, pasto, cactus y tronco caído; altura, grosor, follaje y «otra planta de la misma especie».

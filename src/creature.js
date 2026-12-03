@@ -4,10 +4,15 @@ import * as THREE from "three";
 import { texturedMat, clay } from "./util.js";
 import { strands } from "./humandress.js";
 
+function mergeTwo(a, b) {
+  const A = a.index ? a.toNonIndexed() : a, B = b.index ? b.toNonIndexed() : b, pa = A.getAttribute("position"), pb = B.getAttribute("position");
+  const pos = new Float32Array((pa.count + pb.count) * 3); pos.set(pa.array, 0); pos.set(pb.array, pa.count * 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
 export const SURFACES = { piel: "Piel lisa", rugosa: "Piel rugosa", escamas: "Escamas", pelaje: "Pelaje", plumas: "Plumas", quitina: "Quitina" };
 export const ARMORS = { ninguna: "Sin coraza", bandas: "Bandas superpuestas", escudos: "Escudos en el lomo", placas: "Placas en todo el cuerpo" };
 // proporciones en unidades relativas; «length» es el largo total en metros
-const base = { length: 2, bodyLen: 1, bodyH: 0.3, bodyW: 0.34, neckLen: 0.25, neckW: 0.6, neckAng: 25, headLen: 0.3, headW: 0.7, snout: 0.5, tailLen: 0.6, tailW: 0.6, legPairs: 2, legLen: 0.45, legW: 0.35, sprawl: 0, footLen: 0.12, claws: 4, horns: 0, hornLen: 0.2, ears: 0, spikes: 0, armor: "ninguna", armorSize: 0.6, teeth: 0, bulk: 0.4, hump: 0, frontLeg: 1, frontLegW: 1, belly: 0.75, brow: 0.4, folds: 0.3, surface: "piel", upright: false, wings: false, fins: false, seed: 3, color: "#7d7262" };
+const base = { length: 2, bodyLen: 1, bodyH: 0.3, bodyW: 0.34, neckLen: 0.25, neckW: 0.6, neckAng: 25, headLen: 0.3, headW: 0.7, snout: 0.5, tailLen: 0.6, tailW: 0.6, legPairs: 2, legLen: 0.45, legW: 0.35, sprawl: 0, footLen: 0.12, claws: 4, horns: 0, hornLen: 0.2, ears: 0, spikes: 0, armor: "ninguna", armorSize: 0.6, armorVar: 0.5, teeth: 0, bulk: 0.4, hump: 0, frontLeg: 1, frontLegW: 1, belly: 0.75, brow: 0.4, folds: 0.3, surface: "piel", upright: false, wings: false, fins: false, seed: 3, color: "#7d7262" };
 export const TEMPLATES = {
   reptil: { label: "Reptil y anfibio", ...base, teeth: 0.6, length: 3, bodyLen: 1, bodyH: 0.3, bodyW: 0.42, bulk: 0.7, brow: 0.7, hump: 0.35, frontLegW: 1.15, neckLen: 0.14, neckW: 0.75, neckAng: 8, headLen: 0.36, headW: 0.62, snout: 0.75, tailLen: 1.3, tailW: 0.7, legLen: 0.34, legW: 0.5, sprawl: 0.7, footLen: 0.2, claws: 5, armor: "placas", armorSize: 0.7, folds: 0.7, surface: "rugosa", color: "#6c6a55" },
   cuadrupedo: { label: "Cuadrúpedo", ...base, teeth: 0.6, length: 2, bodyH: 0.34, neckLen: 0.35, neckAng: 35, legLen: 0.65, legW: 0.28, tailLen: 0.55, tailW: 0.35, surface: "pelaje", ears: 1, color: "#7a5a3c" },
@@ -257,13 +262,17 @@ export function buildCreature(o) {
         for (let rr = 0; rr < rows; rr++) {
           const a = Math.PI / 2 + ((rr + (odd ? 0.5 : 0)) / rows - 0.5) * span, c = Math.cos(a), s = Math.sin(a);
           if (s < -0.1) continue;
-          const pw = rad * span / rows * 1.15 * (0.85 + rnd() * 0.3), pl = segLen * (1.25 + p.armorSize * 0.35), pt = rad * 0.05 * (0.6 + p.armorSize);
+          // más grandes sobre hombros y cadera, chicas en cuello y punta de la cola; cada una un poco distinta
+          const region = 0.75 + 0.45 * Math.exp(-(((r.t - (bodyEnd - 0.05)) / 0.12) ** 2)) + 0.3 * Math.exp(-(((r.t - (tailFrac + 0.04)) / 0.1) ** 2)), irr = p.armorVar ?? 0.5;
+          const pw = rad * span / rows * 1.15 * region * (1 - irr * 0.2 + rnd() * irr * 0.45), pl = segLen * (1.25 + p.armorSize * 0.35) * region * (1 - irr * 0.15 + rnd() * irr * 0.35), pt = rad * 0.05 * (0.6 + p.armorSize) * region;
           const plate = new THREE.BoxGeometry(pw, pt, pl, 2, 1, 2), pp = plate.getAttribute("position");
           for (let q = 0; q < pp.count; q++) { const x = pp.getX(q) / pw, z = pp.getZ(q) / pl; pp.setY(q, pp.getY(q) - (x * x) * pt * 2.5 + (z < 0 ? -z * pt * 1.6 : 0)); }
           plate.computeVertexNormals();
           const nrm = side.clone().multiplyScalar(c).addScaledVector(u2, s).normalize(), at = r.p.clone().addScaledVector(side, c * r.rx * 1.02).addScaledVector(u2, s * r.ry * 1.02);
           const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(nrm, r.tan).normalize(), nrm, r.tan.clone().negate());
-          const quat = new THREE.Quaternion().setFromRotationMatrix(basis).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.22, 0, 0)));
+          const quat = new THREE.Quaternion().setFromRotationMatrix(basis).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.22 - rnd() * irr * 0.2, (rnd() - 0.5) * irr * 0.35, (rnd() - 0.5) * irr * 0.25)));
+          // quilla: las placas del centro del lomo llevan una cresta
+          if (Math.abs(a - Math.PI / 2) < span / rows * 0.6 && p.armorSize > 0.3) { const keel = new THREE.ConeGeometry(pw * 0.18, pt * 4 * p.armorSize * region, 4); keel.scale(0.5, 1, 2.2); keel.translate(0, pt * 2 * p.armorSize * region, -pl * 0.15); plate.copy(mergeTwo(plate, keel)); }
           appendGeo(plate, at.addScaledVector(r.tan, -pl * 0.25), quat, r.bw[0][0], r.bw[1]?.[0] ?? -1, 0.68 + rnd() * 0.12);
         }
       }
@@ -399,6 +408,9 @@ export async function creatureFromDrawing(side, front = null) {
   const T = newCreatureParams(template), total = 1;
   const headLen = Math.min(0.3, Math.max(0.08, (() => { let i = headSide, n = 0, dir = headSide ? -1 : 1, minT = Infinity, at = 0; while (n < W * 0.35) { if (ths[i] < minT && n > W * 0.06) { minT = ths[i]; at = n; } i += dir; n++; } return at / W; })()));
   const bodyLen = Math.max(0.2, 1 - tailLen - headLen - 0.05);
+  // cabeza: su grosor contra el del cuerpo (una cabeza ancha y pesada sale así)
+  let headT = 0; { const dir = headSide ? -1 : 1; for (let n = 0, i = headSide; n < headLen * W; n++, i += dir) headT = Math.max(headT, ths[i] || 0); }
+  const headRatio = headT / Math.max(1, bodyT * W);
   const scaleTo = T.bodyLen + T.tailLen + T.neckLen + T.headLen * (1 + T.snout);
   const out = { ...T, tailLen: tailLen * scaleTo, bodyLen: bodyLen * scaleTo, headLen: Math.max(T.headLen * 0.8, headLen * scaleTo / (1 + T.snout)), bodyH: bodyT * scaleTo * 0.6, bodyW: bodyT * scaleTo * 0.6 * Math.min(1.8, Math.max(0.6, widthRatio)), legLen: Math.max(T.legLen, legLen ? legLen * scaleTo * 1.6 : 0), legPairs: template === "serpiente" || template === "pez" ? 0 : Math.max(1, Math.min(4, Math.round(legRuns.length))) };
   if (template === "reptil" || template === "cuadrupedo") out.legPairs = Math.max(2, out.legPairs);
@@ -409,12 +421,24 @@ export async function creatureFromDrawing(side, front = null) {
   // línea del lomo: dónde queda el centro del cuerpo (sube en la joroba, baja en la cola)
   const mids = smooth(Array.from(top, (t, i) => t < 0 ? NaN : (t + Math.min(bot[i], belly)) / 2).map((v, i, a) => isNaN(v) ? a[Math.max(0, i - 1)] || 0 : v));
   const ordM = tailRight ? mids.slice().reverse() : mids, refM = [...ordM].slice(Math.round(end * 0.3), end).sort((a, b) => a - b)[Math.round((end * 0.7) / 2)] ?? ordM[0];
+  // altura de la cabeza respecto al lomo: si en el dibujo va levantada, el cuello sube
+  // (la cabeza es lo más alto del extremo que no es cola: en un dibujo la punta puede ser una garra adelantada)
+  { const hs = tailRight ? 0 : W - 1, dir = tailRight ? 1 : -1; let best = Infinity, col = hs;
+    for (let k = 0, i = hs; k < W * 0.35; k++, i += dir) if (top[i] >= 0 && top[i] < best) { best = top[i]; col = i; }
+    const mid = (top[col] + Math.min(bot[col], belly)) / 2, dy = (refM - mid) / W;
+    out.neckAng = Math.round(Math.max(-10, Math.min(60, Math.atan2(dy, headLen * 0.6 + 0.04) * 180 / Math.PI)));
+    // y su grosor ahí
+    let ht = 0; for (let j = -8; j <= 8; j++) ht = Math.max(ht, ths[col + j] || 0);
+    out.headW = +Math.max(T.headW * 0.9, Math.min(1.15, ht / Math.max(1, bodyT * W) * 0.8 / ((T.neckW + 0.4) * 0.8) * Math.min(1.4, Math.max(0.8, widthRatio)))).toFixed(2); }
   out.arch = Array.from({ length: 20 }, (_, i) => +Math.max(-1.5, Math.min(1.5, (refM - sample(ordM, i)) / (bodyT * W) * 2)).toFixed(3));
   // patas: el ancho de cada una frente al cuerpo; si las de adelante son más gruesas, se nota
   if (legRuns.length) {
     const widths = legRuns.map(r => (r.b - r.a) / W), headward = r => tailRight ? -r.a : r.a, sorted = [...legRuns].sort((a, b) => headward(a) - headward(b));
-    out.legW = Math.max(T.legW, Math.min(0.9, (widths.reduce((a, b) => a + b, 0) / widths.length) / bodyT * 0.7));
-    if (sorted.length > 1) { const f = sorted.at(-1), b2 = sorted[0]; out.frontLegW = +Math.max(T.frontLegW ?? 1, Math.min(1.8, (f.b - f.a) / Math.max(1, b2.b - b2.a))).toFixed(2); out.frontLeg = +Math.max(0.8, Math.min(1.5, f.depth / Math.max(1, b2.depth))).toFixed(2); }
+    // diámetro de la pata en el modelo ≈ 1.43 × grosor × alto del cuerpo: se despeja de lo medido
+    const rel = r => (r.b - r.a) / W / bodyT / 1.43;
+    const rear = sorted[0], fr = sorted.at(-1);
+    out.legW = +Math.max(T.legW * 0.7, Math.min(1, rel(rear) * 0.85)).toFixed(2);
+    if (sorted.length > 1) { out.frontLegW = +Math.max(0.6, Math.min(2.5, rel(fr) * 0.85 / out.legW)).toFixed(2); out.frontLeg = +Math.max(0.8, Math.min(1.5, fr.depth / Math.max(1, rear.depth))).toFixed(2); }
   }
   return { params: out, report: { template, legsSeen: legRuns.length, tail: Math.round(tailLen * 100), head: tailRight ? "izquierda" : "derecha", height: Math.round(hl * 100) } };
 }
@@ -444,6 +468,12 @@ export async function silhouette(file) {
   const out = new Uint8Array(N).fill(1), st = [];
   for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x); for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
   while (st.length) { const i = st.pop(); if (!out[i] || ink[i]) continue; out[i] = 0; const x = i % w; if (x > 0) st.push(i - 1); if (x < w - 1) st.push(i + 1); if (i >= w) st.push(i - w); if (i < N - w) st.push(i + w); }
+  // apertura: borra las rebabas delgadas que dejan los renglones pegados al contorno (las patas son más gruesas)
+  { const r2 = Math.max(3, Math.round(w * 0.011)), sweep = (src, keep) => { const a = new Uint8Array(N), b = new Uint8Array(N);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = keep ? 1 : 0; for (let t = -r2; t <= r2; t++) { const xx = x + t; const s0 = xx >= 0 && xx < w ? src[y * w + xx] : 0; if (keep ? !s0 : s0) { v = keep ? 0 : 1; break; } } a[y * w + x] = v; }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = keep ? 1 : 0; for (let t = -r2; t <= r2; t++) { const yy = y + t; const s0 = yy >= 0 && yy < h ? a[yy * w + x] : 0; if (keep ? !s0 : s0) { v = keep ? 0 : 1; break; } } b[y * w + x] = v; }
+      return b; };
+    const opened = sweep(sweep(out, true), false); for (let i = 0; i < N; i++) out[i] = opened[i]; }
   // la mancha que gana: grande y cerca del centro; las que tocan dos orillas son sombra de la foto
   const lab = new Int32Array(N); let best = 0, bestS = -1, id = 0;
   for (let s0 = 0; s0 < N; s0++) { if (!out[s0] || lab[s0]) continue; id++; let n = 0, sx = 0, sy = 0, edges = 0; const q = [s0]; lab[s0] = id;

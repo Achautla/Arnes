@@ -683,6 +683,7 @@ function updateHelpers() {
       const t = anchorTarget(a); if (t) M.solveIK(f, end, t, ob.relaxed, 8);
     }
   }
+  for (const f of figs.values()) f.human?.updateSupport?.(f);
   if (store.v.objects.some(x => x.hold)) applyHolds(store.v.objects, figs, world, tcontrols.dragging ? tcontrols.object?.userData.objId : null);
   for (const [n, h] of Object.entries(handles)) {
     h.visible = !!(showH && fig);
@@ -1081,6 +1082,20 @@ function propsOf(o) {
   return h;
 }
 
+// Al abrir un exterior la cámara no debe quedar dentro de un árbol o una roca: se busca el ángulo libre más cercano
+function clearView() {
+  const t = controls.target.clone(), off = camera.position.clone().sub(t), dist = off.length(), ray = new THREE.Raycaster();
+  const blockers = []; content.traverse(m => { if (m.isMesh && m.visible && !m.userData.water && m.userData.part) blockers.push(m); });
+  const free = dir => { ray.set(t.clone().add(new THREE.Vector3(0, 0.3, 0)), dir.clone().normalize()); ray.far = dist; return !ray.intersectObjects(blockers, false).length; };
+  if (free(off)) return;
+  for (let i = 1; i <= 12; i++) for (const sgn of [1, -1]) {
+    const d = off.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), sgn * i * Math.PI / 12);
+    if (free(d)) { camera.position.copy(t).add(d); controls.update(); markDirty(3); return; }
+  }
+  // sin ángulo libre: se acerca hasta que no haya nada en medio
+  ray.set(t, off.clone().normalize()); ray.far = dist; const hit = ray.intersectObjects(blockers, false)[0];
+  if (hit) { camera.position.copy(t).addScaledVector(off.normalize(), Math.max(1.5, hit.distance * 0.85)); controls.update(); markDirty(3); }
+}
 // ---------------------------------------------------------------- Plantas, objetos propios y sostener (Fase 6, bloque 2)
 function plantPanel(o) {
   const p = o.params;
@@ -2232,6 +2247,7 @@ panel.addEventListener("click", e => {
       v.objects.push(...objs); for (const ob of objs) buildObject(ob);
       if (sc.preset) applyPreset(sc.preset);
       if (sc.atmo) { const l2 = applyAtmo(v.view, sc.atmo); if (l2) v.lights = l2; rebuildLights(); }
+      clearView();
       applyBackground(); store.commit(); renderPanel(); markDirty(3); toast(`Escenario agregado: ${sc.label}.`); break;
     }
     case "import-glb": $("#glbfile").click(); break;

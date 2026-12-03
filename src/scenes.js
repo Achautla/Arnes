@@ -136,6 +136,7 @@ export function sceneFor(v, { lowEnd = true, mode } = {}) {
   if (cam.roll) camera.rotateZ(cam.roll * DEG);
   camera.updateMatrixWorld(true);
   applyConstraints(v.objects, figs, world, camera.position);
+  for (const f of figs.values()) f.human?.updateSupport?.(f);
   applyHolds(v.objects, figs, world);
   // Ropa: se viste después de las anclas, con la tela ya asentada
   for (const o of v.objects) {

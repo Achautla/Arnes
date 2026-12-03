@@ -267,13 +267,19 @@ function buildTerrain(g, p) {
     shell.geometry.computeVertexNormals(); shell.castShadow = true; shell.receiveShadow = true;
     g.add(shell);
   }
+  const riverX = z => 3.2 + (n(z * 0.11, 2) - 0.5) * 3.5;
   const heightAt = (x, z) => {
     const r = Math.hypot(x, z), flat = Math.min(1, Math.max(0, (r - 2.5) / 6));
     let y = ((n(x * 0.12, z * 0.12) - 0.5) * 1.6 + (n(x * 0.5 + 9, z * 0.5) - 0.5) * 0.35) * A * flat;
     if (tipo === "abismo") { const e = z + 1.5 + (n(x * 0.4, 3) - 0.5) * 1.2; if (e < 0) y = -Math.min(A * 8, -e * A * 6) - Math.max(0, y); }
     if (tipo === "rio") { const dz = Math.abs(z - 3.2 - (n(x * 0.15, 1) - 0.5) * 3); if (dz < 1.6) y -= (1 - dz / 1.6) * Math.max(0.6, A * 0.6); }
     if (tipo === "cueva") y *= 0.25;
-    if (tipo === "rio_pendiente") { y += -z * A * 0.35 * flat; const dx = Math.abs(x - (n(z * 0.15, 2) - 0.5) * 4); if (dx < 1.8) y -= (1 - dx / 1.8) * Math.max(0.5, A * 0.5); }
+    if (tipo === "rio_pendiente") {
+      // ladera que baja hacia +z; el cauce serpentea a la derecha del centro y baja en escalones (los rápidos)
+      const slope = -z * A * 0.28, cx = riverX(z), dx = Math.abs(x - cx), bank = 1.9;
+      y = y * 0.6 + slope;
+      if (dx < bank + 1.2) { const t = Math.max(0, 1 - Math.max(0, dx - 0.3) / (bank + 0.9)); y -= Math.pow(t, 1.4) * Math.max(0.55, A * 0.55); }
+    }
     if (tipo === "lago") { const r2 = Math.hypot(x, z - 7), edge = 5 + (n(Math.atan2(z - 7, x) * 2, 4) - 0.5) * 2.5; if (r2 < edge + 2) y -= Math.max(0, 1 - (r2 - edge) / 2) * Math.max(0.8, A * 0.8); }
     if (tipo === "manglar") y = y * 0.15 - 0.05;
     if (tipo === "desierto") { const r = Math.hypot(x, z), f2 = Math.min(1, Math.max(0, (r - 3) / 5)); y = (Math.pow(Math.abs(Math.sin(x * 0.18 + n(x * 0.05, z * 0.05) * 4)), 1.6) * 1.8 + (n(x * 0.1, z * 0.1) - 0.5) * 1.5) * A * f2; }
@@ -291,9 +297,23 @@ function buildTerrain(g, p) {
   if (tipo === "manglar") waterMesh(W, W, 0, 0.02, 0);
   if (tipo === "acantilado") waterMesh(W, W / 2, 0, -A * 13, -W / 4);
   if (tipo === "rio_pendiente") {
-    // el agua baja en escalones con rocas que forman los rápidos
-    const R2 = rng(31), d = Math.max(0.5, A * 0.5);
-    for (let zz = -W * 0.3; zz < W * 0.3; zz += 2) { const xc = (n(zz * 0.15, 2) - 0.5) * 4; waterMesh(3.2, 2.2, xc, heightAt(xc + 3, zz) * 0 + (-zz * A * 0.35) - d * 0.55, zz, -Math.PI / 2 + 0.35 * A * 0.3); if (R2() < 0.6) { const t = new THREE.Group(); t.position.set(xc + (R2() - 0.5) * 2.4, -zz * A * 0.35 - d * 0.6, zz); g.add(t); buildExtra("roca", { ancho: 40 + R2() * 60 }, t); } }
+    // agua: una sola cinta que sigue el cauce, con escalones suaves; rocas y espuma donde el agua choca
+    const R2 = rng(31), z0 = -W * 0.32, z1 = W * 0.32, segs = 160, pos = [], idx = [], wHalf = 1.35;
+    const level = z => heightAt(riverX(z), z) + Math.max(0.55, A * 0.55) * 0.55 + Math.sin(z * 0.9) * 0.04;
+    for (let i = 0; i <= segs; i++) {
+      const z = z0 + (z1 - z0) * i / segs, cx = riverX(z), y = level(z);
+      for (const sd of [-1, -0.5, 0, 0.5, 1]) pos.push(cx + sd * wHalf, y + (1 - Math.abs(sd)) * 0.03 + Math.sin(z * 4 + sd * 3) * 0.012, z);
+      if (i) for (let j = 0; j < 4; j++) { const a = (i - 1) * 5 + j, b = a + 5; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    }
+    const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); wg.setIndex(idx); wg.computeVertexNormals();
+    const water = new THREE.Mesh(wg, clay); water.receiveShadow = true; water.userData.part = { color: "#6f8f9c" }; water.userData.water = true; g.add(water); g.userData.parts = true;
+    for (let z = z0 + 2; z < z1 - 2; z += 2.6 + R2() * 2) {
+      const cx = riverX(z), y = level(z), rocks = 1 + Math.floor(R2() * 3);
+      for (let k = 0; k < rocks; k++) {
+        const x = cx + (R2() - 0.5) * wHalf * 1.6, t = new THREE.Group(); t.position.set(x, y - 0.25, z + (R2() - 0.5)); g.add(t); buildExtra("roca", { ancho: 35 + R2() * 70 }, t);
+        for (let f = 0; f < 5; f++) { const foam = new THREE.Mesh(new THREE.SphereGeometry(0.12 + R2() * 0.12, 8, 6), clay); foam.scale.y = 0.35; foam.position.set(x + (R2() - 0.5) * 0.7, y + 0.02, z + 0.25 + R2() * 0.6); foam.userData.part = { color: "#eef2f2" }; foam.userData.noContact = true; g.add(foam); }
+      }
+    }
   }
   // vegetación propia de cada terreno (especies y densidad); se apoya sobre el relieve
   const FLORA = {
@@ -312,7 +332,7 @@ function buildTerrain(g, p) {
     const R = rng((p.semilla || 7) + 1);
     for (let i = 0; i < FLORA.n; i++) {
       const x = (R() - 0.5) * W * 0.6, z = (R() - 0.5) * W * 0.6;
-      if (Math.hypot(x, z) < 3.5 || (tipo === "abismo" && z < -1.5) || (tipo === "acantilado" && z < -2.5) || (tipo === "lago" && Math.hypot(x, z - 7) < 6)) continue;
+      if (Math.hypot(x, z) < 3.5 || (tipo === "abismo" && z < -1.5) || (tipo === "acantilado" && z < -2.5) || (tipo === "lago" && Math.hypot(x, z - 7) < 6) || (tipo === "rio_pendiente" && Math.abs(x - riverX(z)) < 2.8)) continue;
       let r = R(), sp = FLORA.mix[0][0]; for (const [k, w] of FLORA.mix) { if (r < w) { sp = k; break; } r -= w; }
       const t = new THREE.Group(); t.position.set(x, 0, z); g.add(t);
       buildPlant({ especie: sp, semilla: Math.floor(R() * 999), alto: null, follaje: null, grosor: null }, t);

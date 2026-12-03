@@ -309,16 +309,26 @@ export function dressHuman(fig, clothes, opts = {}) {
   const COLLAR = { camisa: "camisa", saco: "v", gabardina: "alto", vestido: "redondo", rebozo: "abierto" };
   const stumps = (ctl.cut?.stumps || []).filter(st => st.kind === "brazo");
   const CUT_U = { mano: 0.99, antebrazo: 0.75, codo: 0.52, brazo: 0.26, hombro: 0.08 };
-  const top = (g, hemY, off, upTo = 1, smooth = 6) => {
-    const s = g.sleeve ?? 1, style = g.collar || COLLAR[g.type] || "redondo";
+  const top = (g, hemY, off, upTo = 1, smooth = 6, extra = null) => {
+    // «bajo», «alzado» y «no» son cuellos del maniquí: en el cuerpo realista se traducen (antes el saco salía con cuello redondo, como playera)
+    const HUMAN_STYLES = ["camisa", "v", "alto", "redondo", "abierto", "barco"];
+    const s = g.sleeve ?? 1, style = HUMAN_STYLES.includes(g.collar) ? g.collar : g.collar === "alzado" ? "alto" : (COLLAR[g.type] || "redondo");
     const pred = v => {
       const y = P[v * 3 + 1];
       if (armW[v] >= 0.5) return armU[v] <= Math.max(0.07, Math.min(upTo, s) * 0.98);
       if (legW[v] >= 0.5) return y > hemY && legU[v] < 0.25; // la cadera también se cubre
       return (torso(v) || neckOk(v)) && y > hemY && collarOk(v, style);
     };
-    const geo = shell(ctl, D, pred, v => off * ease(g) * (armW[v] > 0.5 ? 0.8 : 1), smooth);
+    const geo = shell(ctl, D, pred, v => off * ease(g) * (armW[v] > 0.5 ? 0.8 : 1) + (extra ? extra(v) : 0), smooth);
     if (geo) skinned(geo, g, "ropa", false, true);
+    // solapas del saco: una franja junto al escote en V, más separada y volteada hacia afuera
+    if (g.type === "saco" || g.type === "gabardina") {
+      const vMargin = v => (0.028 - Math.max(0, 0.15 - Math.abs(P[v * 3] - nk.head.x) * 2.4)) - neckT(v);
+      const W2 = g.type === "gabardina" ? 0.065 : 0.055;
+      const lap = v => front(v) && torso(v) && neckT(v) > -0.2 && vMargin(v) > 0 && vMargin(v) < W2 && Math.abs(P[v * 3] - nk.head.x) < 0.13;
+      const lg = shell(ctl, D, lap, v => off * ease(g) + (extra ? extra(v) : 0) + 0.008 + 0.02 * Math.pow(1 - vMargin(v) / W2, 1.5), 2);
+      if (lg) skinned(lg, { ...g, id: g.id + "-solapa" }, "ropa", true);
+    }
     // cuello de camisa: una banda un poco más separada
     if (style === "camisa" || style === "alto") {
       const band = shell(ctl, D, v => (torso(v) || neckOk(v)) && !(armW[v] >= 0.5) && neckT(v) > (style === "alto" ? 0.02 : -0.005) && collarOk(v, style), () => off * ease(g) * 1.9 + 0.004, 2);
@@ -341,9 +351,20 @@ export function dressHuman(fig, clothes, opts = {}) {
   for (const g of clothes) {
     if (g.type === "piel") continue;
     if (g.type === "camisa") top(g, L.pelvisY - 0.07, 0.0045);
-    else if (g.type === "saco") top(g, L.pelvisY - 0.17, 0.012);
+    else if (g.type === "saco") {
+      // un saco no se pega a la cintura: cae recto desde el pecho y tiene hombros armados
+      const span = Math.max(0.1, L.chestY - L.pelvisY), drape = v => {
+        if (armW[v] >= 0.5) return armU[v] < 0.12 ? 0.006 * (1 - armU[v] / 0.12) : 0.003;
+        const y = P[v * 3 + 1], t2 = Math.min(1, Math.max(0, (L.chestY - y) / span));
+        return 0.016 * t2 * t2 * (3 - 2 * t2) + (y > L.chestY ? 0.004 : 0);
+      };
+      // el torso llega a la cadera; abajo, los faldones cuelgan como tela (no se pegan entre las piernas)
+      top(g, L.pelvisY + 0.03, 0.012, 1, 8, drape);
+      const yb = L.pelvisY - 0.17 * ((g.length ?? 1)), tb = tube(ctl, D, L.pelvisY + 0.1, yb, 0.034 * ease(g), 0.1);
+      if (tb) skinned(tb, g, "ropa", true);
+    }
     else if (g.type === "rebozo") top({ ...g, sleeve: 0.4 }, L.chestY - 0.16, 0.016, 0.4, 10);
-    else if (g.type === "gabardina") { top(g, L.pelvisY - 0.05, 0.019); const yb = L.pelvisY - (L.pelvisY - L.ankleY) * (g.length ?? 0.72) * 1.1; skinned(tube(ctl, D, L.pelvisY + 0.02, yb, 0.03 * ease(g), 0.5), g, "ropa", true); }
+    else if (g.type === "gabardina") { top(g, L.pelvisY - 0.05, 0.019, 1, 8, v => { if (armW[v] >= 0.5) return 0.003; const y = P[v * 3 + 1], t2 = Math.min(1, Math.max(0, (L.chestY - y) / Math.max(0.1, L.chestY - L.pelvisY))); return 0.018 * t2 * t2 * (3 - 2 * t2); }); const yb = L.pelvisY - (L.pelvisY - L.ankleY) * (g.length ?? 0.72) * 1.1; skinned(tube(ctl, D, L.pelvisY + 0.02, yb, 0.03 * ease(g), 0.5), g, "ropa", true); }
     else if (g.type === "vestido") { top(g, L.pelvisY + 0.02, 0.004); const yb = L.pelvisY - (L.pelvisY - L.ankleY) * (g.length ?? 0.55) * 1.15; skinned(tube(ctl, D, L.pelvisY + 0.06, yb, 0.012 * ease(g), 0.7), g, "ropa", true); }
     else if (g.type === "falda") { const yb = L.pelvisY - (L.pelvisY - L.ankleY) * (g.length ?? 0.5) * 1.15; skinned(tube(ctl, D, L.pelvisY + 0.06, yb, 0.012 * ease(g), 0.6), g, "ropa", true); }
     else if (g.type === "pantalon") {

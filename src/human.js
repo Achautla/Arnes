@@ -326,6 +326,30 @@ export function attachHuman(fig, h, face) {
     dispose() { fig.root.updateMatrixWorld = orig; mesh.removeFromParent(); geo.dispose(); skin.dispose(); },
   };
   ctl.extras = buildExtras(h, J, bones, cut, shape, i => byBone.get(i)?.A, R);
+  // Bastón o muleta al sentarse: deja la mano y queda recargado junto a la rodilla, con la punta en el piso
+  ctl.updateSupport = fig => {
+    const S = ctl.extras.support; if (!S) return;
+    const o = S.side === "L" ? "R" : "L", hip = fig.joints["hip_" + S.side], knee = fig.joints["knee_" + S.side], ankle = fig.joints["ankle_" + S.side], knee2 = fig.joints["knee_" + o];
+    if (!hip || !knee || !ankle || !knee2) return;
+    fig.root.updateMatrixWorld(true);
+    const hp = hip.getWorldPosition(new THREE.Vector3()), kp = knee.getWorldPosition(new THREE.Vector3()), ap = ankle.getWorldPosition(new THREE.Vector3()), k2 = knee2.getWorldPosition(new THREE.Vector3());
+    const seated = kp.clone().sub(hp).normalize().y > -0.55, bone = bones[S.hb];
+    const home = () => { for (const m of S.meshes) { bone.add(m); m.position.copy(m.userData.homePos); m.quaternion.copy(m.userData.homeQuat); } S.away = false; };
+    if (!seated) { if (S.away) home(); return; }
+    home(); bone.updateMatrixWorld(true);
+    const gNow = bone.localToWorld(S.grip.clone()), fNow = bone.localToWorld(S.foot.clone()), len = gNow.distanceTo(fNow);
+    const lat = kp.clone().sub(k2).setY(0).normalize(), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(fig.root.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+    const floorY = Math.min(ap.y - 0.07, fig.root.getWorldPosition(new THREE.Vector3()).y + 0.005);
+    // si la pose ya lo apoya (punta cerca del piso y casi vertical, como «sentado con bastón»), se queda en la mano
+    if (Math.abs(fNow.y - floorY) < 0.15 && gNow.clone().sub(fNow).normalize().y > 0.7) return;
+    const fDes = ap.clone().addScaledVector(lat, 0.14).addScaledVector(fwd, 0.16); fDes.y = floorY;
+    const lean = kp.clone().addScaledVector(lat, 0.09).add(new THREE.Vector3(0, 0.06, 0)).sub(fDes).normalize(), gDes = fDes.clone().addScaledVector(lean, len);
+    const q = new THREE.Quaternion().setFromUnitVectors(gNow.clone().sub(fNow).normalize(), gDes.clone().sub(fDes).normalize());
+    const M = new THREE.Matrix4().makeTranslation(fDes.x, fDes.y, fDes.z).multiply(new THREE.Matrix4().makeRotationFromQuaternion(q)).multiply(new THREE.Matrix4().makeTranslation(-fNow.x, -fNow.y, -fNow.z));
+    const inv = new THREE.Matrix4().copy(fig.root.matrixWorld).invert(), sc = new THREE.Vector3();
+    for (const m of S.meshes) { m.updateMatrixWorld(true); const W = M.clone().multiply(m.matrixWorld); fig.root.add(m); inv.clone().multiply(W).decompose(m.position, m.quaternion, sc); }
+    S.away = true;
+  };
   ctl.setExpression(face?.expr);
   ctl.setStyle(true, null);
   fig.human = ctl;
@@ -490,6 +514,10 @@ function buildExtras(h, J, bones, cut, P, Aof = () => null, R = null) {
       const a = seg(0.011, 0.009, grip.clone().add(new THREE.Vector3(0, 0.02, 0)), foot, wood); put(hb, a[0], a[1]);
       const knob = new THREE.Mesh(new THREE.SphereGeometry(0.02, 14, 10), h.support === "baston_plata" ? protMat.metal : protMat.madera); put(hb, knob, grip.clone().add(new THREE.Vector3(0, 0.03, 0)));
     }
+    // se recuerda dónde están el puño y la punta (en el espacio del hueso de la mano) para recargarlo al sentarse
+    const tagged = out.slice(-(h.support === "muleta" ? 3 : 2));
+    for (const m of tagged) { m.userData.support = true; m.userData.homeBone = hb; m.userData.homePos = m.position.clone(); m.userData.homeQuat = m.quaternion.clone(); }
+    out.support = { meshes: tagged, hb, side: S, grip: grip.clone().sub(J[hb].head), foot: foot.clone().sub(J[hb].head) };
   }
   // parche en el ojo: disco sobre el ojo y cinta alrededor de la cabeza
   const headB = H.boneIndex.head;

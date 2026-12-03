@@ -6,7 +6,7 @@ const USE_LABEL = { estilo: "Agregar a mis estilos", personaje: "Agregar a mis p
 export function createCommunity({ el, cloud, esc, back, toLogin, importItem }) {
   let active = false, view = "galeria", msg = "", busy = false;
   let filt = { kind: "", q: "", order: "nuevo" }, items = [], authors = {}, liked = new Set(), more = false;
-  let cur = null, curAuthor = null, me = null, mine = [], reporting = false, delAsk = null;
+  let cur = null, curAuthor = null, me = null, mine = [], reporting = false, delAsk = null, diag = null;
   const when = t => new Date(t).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
   const head = `<div class="home-h"><span class="wordmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="4.5" r="2.5"/><path d="M12 7v7M12 14l-4 7M12 14l4 7M5 10l7-1 7 1"/></svg><span>ARNÉS</span></span></div>`;
   const avatar = (a, size = 36) => a?.avatar ? `<img class="cav" src="${esc(a.avatar)}" alt="" width="${size}" height="${size}">` : `<span class="cav cav-0" style="width:${size}px;height:${size}px">${esc((a?.display_name || a?.username || "?").slice(0, 1).toUpperCase())}</span>`;
@@ -87,6 +87,7 @@ export function createCommunity({ el, cloud, esc, back, toLogin, importItem }) {
           <label class="fld"><span>Sobre ti</span><textarea class="text" id="c-bio" maxlength="400">${esc(me?.bio || "")}</textarea></label>
           <p class="sub">Tu correo (${esc(cloud.user().email)}) no se muestra a nadie.</p>
           <div class="row"><button class="btn accent" type="submit" ${busy ? "disabled" : ""}>Guardar perfil</button>${me ? `<button class="btn" type="button" data-c="author" data-id="${esc(me.username)}">Ver mi página pública</button>` : ""}</div></form>
+          <div class="row"><button class="btn" type="button" data-c="diag">Revisar la conexión con la galería</button></div>${diag ? `<ul class="plain">${diag.map(([l, ok, m]) => `<li>${ok ? "✓" : "✗"} ${esc(l)}: ${esc(m)}</li>`).join("")}</ul>` : ""}
           <h3>Mis publicaciones (${mine.length})</h3><p class="sub">Para publicar, usa «Compartir» en un estilo, personaje, criatura, objeto, escenario, viñeta o página dentro de Arnés.</p>
           <ul class="plist">${mine.map(x => `<li class="pcard"><button class="pmain" data-c="open" data-id="${x.id}"><strong>${esc(x.title)}</strong><small>${KIND_ONE[x.kind]} · ♥ ${x.likes} · ${x.visibility === "publico" ? "en la galería" : "solo con enlace"} · ${x.remix === "si" ? "se puede mezclar" : "sin mezclas"}</small></button>
             ${delAsk === x.id ? `<span class="pconf">¿Borrar «${esc(x.title)}»? <button class="btn danger" data-c="del-yes" data-id="${x.id}">Borrar</button><button class="btn" data-c="del-no">Conservar</button></span>`
@@ -130,6 +131,7 @@ export function createCommunity({ el, cloud, esc, back, toLogin, importItem }) {
         const patch = c === "vis" ? { visibility: x.visibility === "publico" ? "enlace" : "publico" } : { remix: x.remix === "si" ? "no" : "si" };
         await cloud.updatePublication(id, patch); Object.assign(x, patch); return draw();
       }
+      if (c === "diag") { diag = [["Revisando", true, "…"]]; draw(); diag = await cloud.diagnose(); return draw(); }
       if (c === "del") { delAsk = id; return draw(); }
       if (c === "del-no") { delAsk = null; return draw(); }
       if (c === "del-yes") { await cloud.deletePublication(id); mine = mine.filter(m => m.id !== id); delAsk = null; msg = "Publicación borrada."; return draw(); }
